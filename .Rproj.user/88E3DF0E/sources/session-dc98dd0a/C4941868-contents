@@ -35,10 +35,7 @@ Because the dataset does not include transactions or campaign responses, the das
 
 ## R Code
 
-```{r }
-# Paste the complete QMD code here,
-# including the YAML header.
-```
+Please refer the source code on [Github](https://github.com/falasol/W7/blob/main/project1.qmd), to stay away from the formatting issue here, since the source code is also a qmd file.
 
 ## Findings from the Data
 
@@ -48,7 +45,7 @@ Overall fashion-news enrollment is 34.8%. The 70+ group has the highest enrollme
 
 ## Published Dashboard
 
-[View the published dashboard](https://your-dashboard-url.com)
+<https://falasol.github.io/W7/project1.html>
 
 ---
 
