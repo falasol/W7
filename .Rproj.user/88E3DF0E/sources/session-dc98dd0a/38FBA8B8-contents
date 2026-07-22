@@ -1,0 +1,439 @@
+---
+title: "H&M Fashion-News Engagement by Customer Age"
+author: "Frank Renn"
+format:
+  dashboard:
+    theme:
+      light: flatly
+      dark: darkly
+    orientation: rows
+    scrolling: true
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+```{r}
+#| include: false
+
+library(tidyverse)
+library(scales)
+
+theme_set(
+  theme_minimal(base_size = 13) +
+    theme(
+      plot.title = element_text(
+        face = "bold",
+        size = 15
+      ),
+      plot.subtitle = element_text(
+        size = 11
+      ),
+      panel.grid.minor = element_blank(),
+      legend.position = "bottom"
+    )
+)
+
+# Import the H&M customer dataset
+customers <- read_csv(
+  "data/customers.csv",
+  show_col_types = FALSE
+)
+
+# Prepare variables used in the dashboard
+customers <- customers |>
+  mutate(
+    age = as.numeric(age),
+
+    age_group = cut(
+      age,
+      breaks = c(
+        -Inf,
+        19,
+        29,
+        39,
+        49,
+        59,
+        69,
+        Inf
+      ),
+      labels = c(
+        "Under 20",
+        "20–29",
+        "30–39",
+        "40–49",
+        "50–59",
+        "60–69",
+        "70+"
+      ),
+      right = TRUE
+    ),
+
+    fn_status = case_when(
+      FN == 1 ~ "Enrolled",
+      is.na(FN) ~ "Not recorded",
+      TRUE ~ "Other"
+    ),
+
+    fashion_news_frequency = str_trim(
+      fashion_news_frequency
+    ),
+
+    fashion_news_frequency = case_when(
+      is.na(fashion_news_frequency) ~ "Not recorded",
+      fashion_news_frequency == "" ~ "Not recorded",
+      str_to_upper(fashion_news_frequency) == "REGULARLY" ~
+        "Regularly",
+      str_to_upper(fashion_news_frequency) == "MONTHLY" ~
+        "Monthly",
+      str_to_upper(fashion_news_frequency) == "NONE" ~
+        "None",
+      TRUE ~ str_to_title(fashion_news_frequency)
+    ),
+
+    fashion_news_frequency = factor(
+      fashion_news_frequency,
+      levels = c(
+        "Regularly",
+        "Monthly",
+        "None",
+        "Not recorded"
+      )
+    )
+  )
+
+# Main dashboard metrics
+total_customers <- n_distinct(
+  customers$customer_id
+)
+
+median_age <- median(
+  customers$age,
+  na.rm = TRUE
+)
+
+overall_enrollment_rate <- sum(
+  customers$FN == 1,
+  na.rm = TRUE
+) / nrow(customers)
+
+missing_age_rate <- mean(
+  is.na(customers$age)
+)
+
+# Number of customers in each age group
+age_group_summary <- customers |>
+  filter(!is.na(age_group)) |>
+  count(
+    age_group,
+    name = "customers"
+  ) |>
+  mutate(
+    customer_share = customers / sum(customers)
+  )
+
+# Recorded FN enrollment rate by age group
+enrollment_by_age <- customers |>
+  filter(!is.na(age_group)) |>
+  group_by(age_group) |>
+  summarise(
+    customers = n(),
+
+    enrolled_customers = sum(
+      FN == 1,
+      na.rm = TRUE
+    ),
+
+    enrollment_rate =
+      enrolled_customers / customers,
+
+    not_recorded_customers = sum(
+      is.na(FN)
+    ),
+
+    not_recorded_rate =
+      not_recorded_customers / customers,
+
+    .groups = "drop"
+  )
+
+# Fashion-news frequency by age group
+frequency_by_age <- customers |>
+  filter(!is.na(age_group)) |>
+  count(
+    age_group,
+    fashion_news_frequency,
+    name = "customers"
+  ) |>
+  group_by(age_group) |>
+  mutate(
+    customer_share =
+      customers / sum(customers)
+  ) |>
+  ungroup()
+
+# Identify age groups with the highest and lowest
+# recorded FN enrollment rates
+highest_enrollment_group <- enrollment_by_age |>
+  filter(customers > 0) |>
+  slice_max(
+    enrollment_rate,
+    n = 1,
+    with_ties = FALSE
+  )
+
+lowest_enrollment_group <- enrollment_by_age |>
+  filter(customers > 0) |>
+  slice_min(
+    enrollment_rate,
+    n = 1,
+    with_ties = FALSE
+  )
+
+highest_group_name <- as.character(
+  highest_enrollment_group$age_group
+)
+
+lowest_group_name <- as.character(
+  lowest_enrollment_group$age_group
+)
+
+highest_group_rate <- highest_enrollment_group$
+  enrollment_rate
+
+lowest_group_rate <- lowest_enrollment_group$
+  enrollment_rate
+```
+
+## Key Customer Metrics {height="20%"}
+
+```{r}
+#| content: valuebox
+#| title: "Total Customers"
+
+list(
+  value = comma(total_customers),
+  icon = "people",
+  color = "primary"
+)
+```
+
+```{r}
+#| content: valuebox
+#| title: "Median Customer Age"
+
+list(
+  value = round(median_age, 1),
+  icon = "person",
+  color = "info"
+)
+```
+
+```{r}
+#| content: valuebox
+#| title: "Recorded FN Enrollment"
+
+list(
+  value = percent(
+    overall_enrollment_rate,
+    accuracy = 0.1
+  ),
+  icon = "envelope",
+  color = "success"
+)
+```
+
+```{r}
+#| content: valuebox
+#| title: "Missing Age Information"
+
+list(
+  value = percent(
+    missing_age_rate,
+    accuracy = 0.1
+  ),
+  icon = "exclamation-triangle",
+  color = "warning"
+)
+```
+
+## Customer Age Profile {height="35%"}
+
+### Age Distribution
+
+```{r}
+#| fig-height: 5
+#| fig-width: 8
+
+customers |>
+  filter(!is.na(age)) |>
+  ggplot(
+    aes(x = age)
+  ) +
+  geom_histogram(
+    binwidth = 5,
+    boundary = 0
+  ) +
+  geom_vline(
+    xintercept = median_age,
+    linetype = "dashed",
+    linewidth = 1
+  ) +
+  scale_y_continuous(
+    labels = comma
+  ) +
+  labs(
+    title = "Age Distribution of H&M Customers",
+    subtitle = paste(
+      "The dashed line represents the median age of",
+      round(median_age, 1),
+      "years."
+    ),
+    x = "Customer Age",
+    y = "Number of Customers"
+  )
+```
+
+### Customer Base by Age Group
+
+```{r}
+#| fig-height: 5
+#| fig-width: 8
+
+age_group_summary |>
+  ggplot(
+    aes(
+      x = age_group,
+      y = customers
+    )
+  ) +
+  geom_col() +
+  geom_text(
+    aes(
+      label = percent(
+        customer_share,
+        accuracy = 0.1
+      )
+    ),
+    vjust = -0.5,
+    size = 3.5
+  ) +
+  scale_y_continuous(
+    labels = comma,
+    expand = expansion(
+      mult = c(0, 0.12)
+    )
+  ) +
+  labs(
+    title = "Customer Representation by Age Group",
+    subtitle = paste(
+      percent(
+        missing_age_rate,
+        accuracy = 0.1
+      ),
+      "of customer records have missing age information."
+    ),
+    x = "Age Group",
+    y = "Number of Customers"
+  ) +
+  theme(
+    axis.text.x = element_text(
+      angle = 30,
+      hjust = 1
+    )
+  )
+```
+
+## Main Analysis {height="50%"}
+
+### Recorded Fashion-News Enrollment by Age Group
+
+```{r}
+#| fig-height: 6
+#| fig-width: 8
+
+enrollment_by_age |>
+  ggplot(
+    aes(
+      x = age_group,
+      y = enrollment_rate
+    )
+  ) +
+  geom_col() +
+  geom_text(
+    aes(
+      label = percent(
+        enrollment_rate,
+        accuracy = 0.1
+      )
+    ),
+    vjust = -0.5,
+    size = 3.5
+  ) +
+  scale_y_continuous(
+    labels = percent,
+    limits = c(
+      0,
+      max(
+        enrollment_by_age$enrollment_rate,
+        na.rm = TRUE
+      ) * 1.15
+    )
+  ) +
+  labs(
+    title = "Recorded Fashion-News Enrollment Rate",
+    subtitle = paste(
+      "The rate is the percentage of all customers",
+      "in each age group with FN = 1."
+    ),
+    x = "Age Group",
+    y = "Recorded Enrollment Rate"
+  ) +
+  theme(
+    axis.text.x = element_text(
+      angle = 30,
+      hjust = 1
+    )
+  )
+```
+
+### Fashion-News Frequency by Age Group
+
+```{r}
+#| fig-height: 6
+#| fig-width: 8
+
+frequency_by_age |>
+  filter(
+    !is.na(fashion_news_frequency)
+  ) |>
+  ggplot(
+    aes(
+      x = age_group,
+      y = customer_share,
+      fill = fashion_news_frequency
+    )
+  ) +
+  geom_col() +
+  scale_y_continuous(
+    labels = percent
+  ) +
+  labs(
+    title = "Recorded Fashion-News Frequency",
+    subtitle = paste(
+      "Each age-group bar totals 100%.",
+      "Not recorded represents missing communication information."
+    ),
+    x = "Age Group",
+    y = "Percentage of Customers",
+    fill = "News Frequency"
+  ) +
+  theme(
+    axis.text.x = element_text(
+      angle = 30,
+      hjust = 1
+    )
+  )
+```
+

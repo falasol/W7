@@ -1,0 +1,757 @@
+---
+title: "H&M Customer Engagement Dashboard"
+author: "Group Member Names"
+format:
+  dashboard:
+    theme:
+      light: flatly
+      dark: darkly
+    orientation: rows
+    scrolling: true
+    logo: false
+execute:
+  warning: false
+  message: false
+---
+
+```{r}
+#| include: false
+
+library(tidyverse)
+library(scales)
+
+theme_set(
+  theme_minimal(base_size = 13) +
+    theme(
+      plot.title = element_text(face = "bold"),
+      panel.grid.minor = element_blank()
+    )
+)
+
+# Import customer data
+customers <- read_csv(
+  "data/customers.csv",
+  show_col_types = FALSE
+)
+
+# Clean and prepare variables
+customers <- customers |>
+  mutate(
+    club_member_status = club_member_status |>
+      str_trim() |>
+      str_to_upper() |>
+      na_if(""),
+
+    fashion_news_frequency = fashion_news_frequency |>
+      str_trim() |>
+      str_to_upper() |>
+      na_if(""),
+
+    club_member_status = case_when(
+      club_member_status == "ACTIVE" ~ "Active",
+      club_member_status == "PRE-CREATE" ~ "Pre-Create",
+      club_member_status == "LEFT CLUB" ~ "Left Club",
+      is.na(club_member_status) ~ "Not Recorded",
+      TRUE ~ str_to_title(club_member_status)
+    ),
+
+    fashion_news_frequency = case_when(
+      fashion_news_frequency == "REGULARLY" ~ "Regularly",
+      fashion_news_frequency == "MONTHLY" ~ "Monthly",
+      fashion_news_frequency == "NONE" ~ "None",
+      is.na(fashion_news_frequency) ~ "Not Recorded",
+      TRUE ~ str_to_title(fashion_news_frequency)
+    ),
+
+    active_status = case_when(
+      Active == 1 ~ "Recorded Active",
+      is.na(Active) ~ "Not Recorded",
+      TRUE ~ "Other"
+    ),
+
+    fn_status = case_when(
+      FN == 1 ~ "Fashion News Enrolled",
+      is.na(FN) ~ "Not Recorded",
+      TRUE ~ "Other"
+    ),
+
+    age_group = cut(
+      age,
+      breaks = c(
+        -Inf,
+        19,
+        29,
+        39,
+        49,
+        59,
+        69,
+        Inf
+      ),
+      labels = c(
+        "Under 20",
+        "20–29",
+        "30–39",
+        "40–49",
+        "50–59",
+        "60–69",
+        "70+"
+      ),
+      right = TRUE
+    )
+  )
+
+# Summary values
+total_customers <- n_distinct(customers$customer_id)
+
+median_age <- median(
+  customers$age,
+  na.rm = TRUE
+)
+
+active_customer_rate <- mean(
+  customers$Active == 1,
+  na.rm = TRUE
+)
+
+fashion_news_rate <- mean(
+  customers$FN == 1,
+  na.rm = TRUE
+)
+
+active_club_rate <- mean(
+  customers$club_member_status == "Active",
+  na.rm = TRUE
+)
+
+missing_age_rate <- mean(
+  is.na(customers$age)
+)
+
+# Age summary
+age_summary <- customers |>
+  filter(!is.na(age_group)) |>
+  count(age_group, name = "customers") |>
+  mutate(
+    customer_share = customers / sum(customers)
+  )
+
+# Club membership summary
+membership_summary <- customers |>
+  count(
+    club_member_status,
+    name = "customers",
+    sort = TRUE
+  ) |>
+  mutate(
+    customer_share = customers / sum(customers)
+  )
+
+# Fashion news summary
+news_summary <- customers |>
+  count(
+    fashion_news_frequency,
+    name = "customers",
+    sort = TRUE
+  ) |>
+  mutate(
+    customer_share = customers / sum(customers)
+  )
+
+# Fashion news frequency by age group
+news_by_age <- customers |>
+  filter(!is.na(age_group)) |>
+  count(
+    age_group,
+    fashion_news_frequency,
+    name = "customers"
+  ) |>
+  group_by(age_group) |>
+  mutate(
+    customer_share = customers / sum(customers)
+  ) |>
+  ungroup()
+
+# FN enrollment by age group
+fn_by_age <- customers |>
+  filter(!is.na(age_group)) |>
+  count(
+    age_group,
+    fn_status,
+    name = "customers"
+  ) |>
+  group_by(age_group) |>
+  mutate(
+    customer_share = customers / sum(customers)
+  ) |>
+  ungroup()
+
+# Active field by club membership status
+active_by_membership <- customers |>
+  count(
+    club_member_status,
+    active_status,
+    name = "customers"
+  ) |>
+  group_by(club_member_status) |>
+  mutate(
+    customer_share = customers / sum(customers)
+  ) |>
+  ungroup()
+
+# Missing-data summary
+missing_summary <- customers |>
+  summarise(
+    Age = mean(is.na(age)),
+    `Club Membership Status` =
+      mean(club_member_status == "Not Recorded"),
+    `Fashion News Frequency` =
+      mean(fashion_news_frequency == "Not Recorded"),
+    Active = mean(is.na(Active)),
+    FN = mean(is.na(FN)),
+    `Postal Code` = mean(is.na(postal_code))
+  ) |>
+  pivot_longer(
+    cols = everything(),
+    names_to = "variable",
+    values_to = "missing_rate"
+  )
+
+# Largest anonymized postal-code groups
+postal_summary <- customers |>
+  filter(
+    !is.na(postal_code),
+    postal_code != ""
+  ) |>
+  count(
+    postal_code,
+    name = "customers",
+    sort = TRUE
+  ) |>
+  slice_head(n = 10) |>
+  mutate(
+    postal_group = paste0(
+      "Postal Group ",
+      row_number()
+    ),
+    customer_share = customers / total_customers
+  )
+
+# Age-group communication summary table
+age_communication_summary <- customers |>
+  filter(!is.na(age_group)) |>
+  group_by(age_group) |>
+  summarise(
+    Customers = n(),
+    `Active Club Members` =
+      mean(club_member_status == "Active"),
+    `FN Enrollment` =
+      mean(FN == 1, na.rm = TRUE),
+    `Recorded Active` =
+      mean(Active == 1, na.rm = TRUE),
+    .groups = "drop"
+  )
+```
+
+# Overview
+
+This dashboard examines the composition and recorded communication
+preferences of H&M customers. It is designed for H&M customer relationship
+management and digital marketing teams.
+
+The dashboard uses only the customer dataset. It therefore describes
+customer demographics, membership status, and communication reach. It does
+not measure customer purchases, spending, product preferences, or customer
+lifetime value.
+
+## Key Customer Metrics {height="25%"}
+
+```{r}
+#| content: valuebox
+#| title: "Total Customers"
+
+list(
+  value = comma(total_customers),
+  icon = "people",
+  color = "primary"
+)
+```
+
+```{r}
+#| content: valuebox
+#| title: "Median Customer Age"
+
+list(
+  value = round(median_age, 1),
+  icon = "person",
+  color = "info"
+)
+```
+
+```{r}
+#| content: valuebox
+#| title: "Active Club Member Rate"
+
+list(
+  value = percent(
+    active_club_rate,
+    accuracy = 0.1
+  ),
+  icon = "person-check",
+  color = "success"
+)
+```
+
+```{r}
+#| content: valuebox
+#| title: "Recorded FN Enrollment"
+
+list(
+  value = percent(
+    fashion_news_rate,
+    accuracy = 0.1
+  ),
+  icon = "envelope",
+  color = "warning"
+)
+```
+
+## Customer Profile {height="75%"}
+
+```{r}
+#| title: "Age Distribution of H&M Customers"
+#| fig-height: 5
+
+customers |>
+  filter(!is.na(age)) |>
+  ggplot(
+    aes(x = age)
+  ) +
+  geom_histogram(
+    binwidth = 5,
+    boundary = 0
+  ) +
+  scale_y_continuous(
+    labels = comma
+  ) +
+  labs(
+    subtitle = paste(
+      "Median age:",
+      round(median_age, 1),
+      "| Missing age:",
+      percent(missing_age_rate, accuracy = 0.1)
+    ),
+    x = "Customer Age",
+    y = "Number of Customers"
+  )
+```
+
+```{r}
+#| title: "Customers by Club Membership Status"
+#| fig-height: 5
+
+membership_summary |>
+  ggplot(
+    aes(
+      x = customers,
+      y = reorder(
+        club_member_status,
+        customers
+      )
+    )
+  ) +
+  geom_col() +
+  geom_text(
+    aes(
+      label = percent(
+        customer_share,
+        accuracy = 0.1
+      )
+    ),
+    hjust = -0.1
+  ) +
+  scale_x_continuous(
+    labels = comma,
+    expand = expansion(
+      mult = c(0, 0.15)
+    )
+  ) +
+  labs(
+    subtitle = paste(
+      percent(
+        active_club_rate,
+        accuracy = 0.1
+      ),
+      "of customer records have Active membership status."
+    ),
+    x = "Number of Customers",
+    y = NULL
+  )
+```
+
+# Marketing Reach
+
+This section investigates how H&M's recorded communication participation
+differs across customer groups.
+
+Because missing values may represent unrecorded information rather than a
+customer explicitly declining communication, missing values are labeled
+**Not Recorded** instead of being treated as inactive.
+
+## Communication Overview {height="45%"}
+
+```{r}
+#| title: "Fashion News Preferences"
+#| fig-height: 5
+
+news_summary |>
+  ggplot(
+    aes(
+      x = customers,
+      y = reorder(
+        fashion_news_frequency,
+        customers
+      )
+    )
+  ) +
+  geom_col() +
+  geom_text(
+    aes(
+      label = percent(
+        customer_share,
+        accuracy = 0.1
+      )
+    ),
+    hjust = -0.1
+  ) +
+  scale_x_continuous(
+    labels = comma,
+    expand = expansion(
+      mult = c(0, 0.15)
+    )
+  ) +
+  labs(
+    subtitle = "Frequency preferences recorded in the customer database",
+    x = "Number of Customers",
+    y = NULL
+  )
+```
+
+```{r}
+#| title: "Fashion News Frequency by Age Group"
+#| fig-height: 5
+
+news_by_age |>
+  ggplot(
+    aes(
+      x = age_group,
+      y = customer_share,
+      fill = fashion_news_frequency
+    )
+  ) +
+  geom_col() +
+  scale_y_continuous(
+    labels = percent
+  ) +
+  labs(
+    subtitle = "Each age-group bar totals 100%",
+    x = "Age Group",
+    y = "Percentage of Customers",
+    fill = "News Frequency"
+  ) +
+  theme(
+    axis.text.x = element_text(
+      angle = 30,
+      hjust = 1
+    )
+  )
+```
+
+## Engagement Relationships {height="55%"}
+
+```{r}
+#| title: "Recorded FN Enrollment by Age Group"
+#| fig-height: 5
+
+fn_by_age |>
+  ggplot(
+    aes(
+      x = age_group,
+      y = customer_share,
+      fill = fn_status
+    )
+  ) +
+  geom_col() +
+  scale_y_continuous(
+    labels = percent
+  ) +
+  labs(
+    subtitle = "FN is the binary fashion-news enrollment field",
+    x = "Age Group",
+    y = "Percentage of Customers",
+    fill = "FN Status"
+  ) +
+  theme(
+    axis.text.x = element_text(
+      angle = 30,
+      hjust = 1
+    )
+  )
+```
+
+```{r}
+#| title: "Recorded Active Status by Membership Status"
+#| fig-height: 5
+
+active_by_membership |>
+  ggplot(
+    aes(
+      x = club_member_status,
+      y = customer_share,
+      fill = active_status
+    )
+  ) +
+  geom_col() +
+  scale_y_continuous(
+    labels = percent
+  ) +
+  labs(
+    subtitle = "Missing Active values are shown as Not Recorded",
+    x = "Club Membership Status",
+    y = "Percentage of Customers",
+    fill = "Active Field"
+  ) +
+  theme(
+    axis.text.x = element_text(
+      angle = 25,
+      hjust = 1
+    )
+  )
+```
+
+# Age-Group Analysis
+
+## Customer Composition {height="50%"}
+
+```{r}
+#| title: "Customer Base by Age Group"
+#| fig-height: 5
+
+age_summary |>
+  ggplot(
+    aes(
+      x = age_group,
+      y = customers
+    )
+  ) +
+  geom_col() +
+  geom_text(
+    aes(
+      label = percent(
+        customer_share,
+        accuracy = 0.1
+      )
+    ),
+    vjust = -0.4
+  ) +
+  scale_y_continuous(
+    labels = comma,
+    expand = expansion(
+      mult = c(0, 0.12)
+    )
+  ) +
+  labs(
+    subtitle = "Customer records with missing age are excluded",
+    x = "Age Group",
+    y = "Number of Customers"
+  ) +
+  theme(
+    axis.text.x = element_text(
+      angle = 30,
+      hjust = 1
+    )
+  )
+```
+
+```{r}
+#| title: "Communication Metrics by Age Group"
+
+age_communication_summary |>
+  mutate(
+    Customers = comma(Customers),
+    `Active Club Members` = percent(
+      `Active Club Members`,
+      accuracy = 0.1
+    ),
+    `FN Enrollment` = percent(
+      `FN Enrollment`,
+      accuracy = 0.1
+    ),
+    `Recorded Active` = percent(
+      `Recorded Active`,
+      accuracy = 0.1
+    )
+  ) |>
+  rename(
+    `Age Group` = age_group
+  ) |>
+  knitr::kable(
+    align = c(
+      "l",
+      "r",
+      "r",
+      "r",
+      "r"
+    )
+  )
+```
+
+## Interpretation {.tabset}
+
+### Questions to Investigate
+
+Use the dashboard to answer the following questions:
+
+1. Which age groups represent the largest share of the customer database?
+2. Which age groups have the highest recorded fashion-news enrollment?
+3. Which age groups have the greatest amount of missing communication data?
+4. Does recorded active status differ across club membership categories?
+
+### Marketing Recommendations
+
+After reviewing the results, H&M could consider the following actions:
+
+- Target age groups with low recorded fashion-news enrollment using a
+  communication sign-up campaign.
+- Provide clearer membership benefits to customers in the Pre-Create category.
+- Review customer records with missing communication preferences before using
+  them in personalized marketing campaigns.
+- Test different communication channels for age groups with low email or
+  fashion-news participation.
+
+### Important Limitation
+
+These recommendations are based on customer profile and communication data
+only. The dashboard cannot determine whether customers made purchases or
+responded to previous marketing campaigns.
+
+# Data Quality
+
+Understanding missing information is important because missing fields can
+reduce H&M's ability to segment customers and deliver targeted communication.
+
+## Database Completeness {height="55%"}
+
+```{r}
+#| title: "Missing Information by Variable"
+#| fig-height: 5
+
+missing_summary |>
+  ggplot(
+    aes(
+      x = missing_rate,
+      y = reorder(
+        variable,
+        missing_rate
+      )
+    )
+  ) +
+  geom_col() +
+  geom_text(
+    aes(
+      label = percent(
+        missing_rate,
+        accuracy = 0.1
+      )
+    ),
+    hjust = -0.1
+  ) +
+  scale_x_continuous(
+    labels = percent,
+    expand = expansion(
+      mult = c(0, 0.15)
+    )
+  ) +
+  labs(
+    subtitle = "A missing value means the information is unavailable in the file",
+    x = "Percentage of Customer Records",
+    y = NULL
+  )
+```
+
+```{r}
+#| title: "Largest Anonymized Postal-Code Groups"
+#| fig-height: 5
+
+postal_summary |>
+  ggplot(
+    aes(
+      x = customers,
+      y = reorder(
+        postal_group,
+        customers
+      )
+    )
+  ) +
+  geom_col() +
+  geom_text(
+    aes(
+      label = percent(
+        customer_share,
+        accuracy = 0.01
+      )
+    ),
+    hjust = -0.1
+  ) +
+  scale_x_continuous(
+    labels = comma,
+    expand = expansion(
+      mult = c(0, 0.15)
+    )
+  ) +
+  labs(
+    subtitle = paste(
+      "Postal codes are anonymized and cannot be interpreted",
+      "as real geographic locations."
+    ),
+    x = "Number of Customers",
+    y = NULL
+  )
+```
+
+## Data Definitions {.tabset}
+
+### Variables
+
+- **customer_id:** Anonymous customer identifier.
+- **FN:** Binary fashion-news enrollment field.
+- **Active:** Binary recorded-active field.
+- **club_member_status:** Customer's recorded H&M club status.
+- **fashion_news_frequency:** Recorded communication frequency.
+- **age:** Customer age.
+- **postal_code:** Anonymized postal-code identifier.
+
+### Missing Values
+
+The dashboard does not assume that missing values mean “No” or “Inactive.”
+They are presented as **Not Recorded** unless the dataset documentation
+provides a different definition.
+
+### Dashboard Scope
+
+This dashboard can describe:
+
+- Customer demographics
+- Club membership composition
+- Fashion-news participation
+- Communication reach
+- Missing customer information
+- Concentration within anonymized postal-code groups
+
+This dashboard cannot describe:
+
+- Customer spending
+- Purchase frequency
+- Product preferences
+- Transaction history
+- Customer lifetime value
+- Customer churn

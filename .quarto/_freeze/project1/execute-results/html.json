@@ -1,0 +1,17 @@
+{
+  "hash": "2365ce5e4e9b7f2fb81efd1091c7f8de",
+  "result": {
+    "engine": "knitr",
+    "markdown": "---\ntitle: \"H&M Fashion-News Engagement by Customer Age\"\nauthor: \"Frank Renn\"\nformat:\n  dashboard:\n    theme:\n      light: flatly\n      dark: darkly\n    orientation: rows\n    scrolling: true\nexecute:\n  echo: false\n  warning: false\n  message: false\n---\n\n\n\n## Key Customer Metrics {height=\"20%\"}\n\n\n::: {.cell content='valuebox' title='Total Customers'}\n::: {.cell-output .cell-output-stdout}\n\n```\n$value\n[1] \"1,371,980\"\n\n$icon\n[1] \"people\"\n\n$color\n[1] \"primary\"\n```\n\n\n:::\n:::\n\n\n\n::: {.cell content='valuebox' title='Median Customer Age'}\n::: {.cell-output .cell-output-stdout}\n\n```\n$value\n[1] 32\n\n$icon\n[1] \"person\"\n\n$color\n[1] \"info\"\n```\n\n\n:::\n:::\n\n\n\n::: {.cell content='valuebox' title='Recorded FN Enrollment'}\n::: {.cell-output .cell-output-stdout}\n\n```\n$value\n[1] \"34.8%\"\n\n$icon\n[1] \"envelope\"\n\n$color\n[1] \"success\"\n```\n\n\n:::\n:::\n\n\n\n::: {.cell content='valuebox' title='Missing Age Information'}\n::: {.cell-output .cell-output-stdout}\n\n```\n$value\n[1] \"1.2%\"\n\n$icon\n[1] \"exclamation-triangle\"\n\n$color\n[1] \"warning\"\n```\n\n\n:::\n:::\n\n\n## Customer Age Profile {height=\"35%\"}\n\n### Age Distribution\n\n\n::: {.cell}\n::: {.cell-output-display}\n![](project1_files/figure-html/unnamed-chunk-6-1.png){width=768}\n:::\n:::\n\n\n### Customer Base by Age Group\n\n\n::: {.cell}\n::: {.cell-output-display}\n![](project1_files/figure-html/unnamed-chunk-7-1.png){width=768}\n:::\n:::\n\n\n## Main Analysis {height=\"50%\"}\n\n### Recorded Fashion-News Enrollment by Age Group\n\n\n::: {.cell}\n::: {.cell-output-display}\n![](project1_files/figure-html/unnamed-chunk-8-1.png){width=768}\n:::\n:::\n\n\n### Fashion-News Frequency by Age Group\n\n\n::: {.cell}\n::: {.cell-output-display}\n![](project1_files/figure-html/unnamed-chunk-9-1.png){width=768}\n:::\n:::\n\n\n",
+    "supporting": [
+      "project1_files"
+    ],
+    "filters": [
+      "rmarkdown/pagebreak.lua"
+    ],
+    "includes": {},
+    "engineDependencies": {},
+    "preserve": {},
+    "postProcess": true
+  }
+}
